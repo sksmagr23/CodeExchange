@@ -16,28 +16,27 @@ passport.use(new GoogleStrategy({
 },
 async (accessToken, refreshToken, profile, done) => {
   try {
-    // Check if user already exists with this Google ID
-    let user = await User.findOne({ googleId: profile.id });
-    
-    if (user) {
-      return done(null, user);
-    }
+    const email = profile.emails[0].value;
 
-    // Check if user exists with the same email
-    user = await User.findOne({ email: profile.emails[0].value });
-    
+    // Find user by Google ID or email in a single query
+    let user = await User.findOne({
+      $or: [{ googleId: profile.id }, { email }]
+    });
+
     if (user) {
-      // Link Google account to existing user
-      user.googleId = profile.id;
-      await user.save();
+      // Link Google account if the match was by email only
+      if (!user.googleId) {
+        user.googleId = profile.id;
+        await user.save();
+      }
       return done(null, user);
     }
 
     // Create new user
     user = await User.create({
       googleId: profile.id,
-      username: profile.displayName || profile.emails[0].value.split('@')[0],
-      email: profile.emails[0].value,
+      username: profile.displayName || email.split('@')[0],
+      email,
       password: 'google_oauth_user', // This will be hashed but not used for login
       profilePicture: profile.photos[0]?.value
     });
